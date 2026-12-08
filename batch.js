@@ -1,6 +1,7 @@
 import { DEFAULT_PRODUCT_ID, getProduct } from './products.js';
 import { createStartMonthStats, addPatientStartMonth } from './start-month.js';
-import { getBrackets, calculateRevenue, generatePatient } from './simulation.js';
+import { getBrackets, calculateRevenue, createPatientPlan, generatePatient, simulatePatientPlan } from './simulation.js';
+import { getDefaultVoucherPolicy } from './cohorts.js';
 
 export function createCohortRun(policy, patientType = 'new', productId = DEFAULT_PRODUCT_ID) {
   getProduct(productId);
@@ -53,8 +54,14 @@ export function cohortRevenue(run, wacCents) {
   return { cohorts, totals };
 }
 
-export async function simulatePatientBatch({ patientCount, policy, patientType = 'new', productId = DEFAULT_PRODUCT_ID, random = Math.random, onProgress = () => {}, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) }) {
+function validatePatientCount(patientCount) {
   if (!Number.isSafeInteger(patientCount) || patientCount < 1 || patientCount > 300000) throw new RangeError('Patient count must be between 1 and 300,000.');
+}
+
+const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
+
+export async function simulatePatientBatch({ patientCount, policy, patientType = 'new', productId = DEFAULT_PRODUCT_ID, random = Math.random, onProgress = () => {}, yieldControl = yieldToBrowser }) {
+  validatePatientCount(patientCount);
   const run = createCohortRun(policy, patientType, productId);
   for (let index = 0; index < patientCount; index++) {
     addPatientToRun(run, generatePatient(index + 1, run.policy, random, random, random, run.patientType, run.productId));
@@ -64,4 +71,42 @@ export async function simulatePatientBatch({ patientCount, policy, patientType =
     }
   }
   return run;
+}
+
+export async function simulateRevenueComparison({ patientCount, patientType = 'new', productId = DEFAULT_PRODUCT_ID, random = Math.random, onProgress = () => {}, yieldControl = yieldToBrowser }) {
+  validatePatientCount(patientCount);
+  const withoutVoucher = createCohortRun({ eligibleCohortIds: [] }, patientType, productId);
+  const withVoucher = createCohortRun(getDefaultVoucherPolicy(productId), patientType, productId);
+  for (let index = 0; index < patientCount; index++) {
+    const plan = createPatientPlan(random, random, random, patientType, productId);
+    // Both versions receive the same starting month, costs, and random stream.
+    const draws = Array.from({ length: plan.startingMonth.maxFillsInYear * 2 }, () => random());
+    for (const run of [withoutVoucher, withVoucher]) {
+      let cursor = 0;
+      addPatientToRun(run, simulatePatientPlan(index + 1, plan, run.policy, () => draws[cursor++]));
+    }
+    if ((index + 1) % 200 === 0 || index + 1 === patientCount) {
+      onProgress(index + 1, patientCount);
+      await yieldControl();
+    }
+  }
+  return { withoutVoucher, withVoucher };
+}
+
+export function revenueRunForPolicy({ withoutVoucher, withVoucher }, policy) {
+  const { patientCount, productId, patientType } = withoutVoucher;
+  const eligible = new Set(policy.eligibleCohortIds);
+  // Voucher eligibility is fixed by each patient's starting cohort.
+  const cohorts = withoutVoucher.cohorts.map((cohort, index) =>
+    eligible.has(cohort.bracket.id) ? withVoucher.cohorts[index] : cohort);
+  return { patientCount, productId, patientType, policy, cohorts };
+}
+
+export function buildRevenueScenarios(comparison) {
+  const ids = comparison.withoutVoucher.cohorts.map(cohort => cohort.bracket.id);
+  return ids.map((_, lower) => ids.map((_, upper) => {
+    if (lower > upper) return null;
+    const policy = { eligibleCohortIds: ids.slice(lower + 1, upper + 1) };
+    return cohortRevenue(revenueRunForPolicy(comparison, policy)).totals;
+  }));
 }

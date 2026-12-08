@@ -30,6 +30,30 @@
 </label>
 <div class="reference-field"><span>WAC per completed fill · fixed</span><strong id="revenue-wac">—</strong></div>
 </div>
+<div class="run-controls"><button id="run-batch" disabled>Run simulation <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<p id="batch-status" role="status">Run the simulation to compare eligibility ranges for the same patients.</p></div></div>
+<div class="comparison-legend" aria-label="Comparison color scale">
+<span class="comparison-favorable">Favorable</span>
+<span class="comparison-unfavorable">Unfavorable</span>
+<span>Compared with no vouchers. Lower deductions and spend are favorable.</span>
+</div>
+<details class="revenue-section" open>
+<summary id="upper-bound-heading">Upper bound</summary>
+<p class="note">Starting copays up to each cutoff qualify. The $0 column is the no-voucher baseline.</p>
+<div class="table-wrap" tabindex="0" aria-labelledby="upper-bound-heading"><table id="upper-bound-table" class="eligibility-table"></table></div>
+</details>
+<details class="revenue-section">
+<summary id="lower-bound-heading">Lower bound</summary>
+<p class="note">Starting copays above each cutoff qualify, through the highest cost group.</p>
+<div class="table-wrap" tabindex="0" aria-labelledby="lower-bound-heading"><table id="lower-bound-table" class="eligibility-table"></table></div>
+</details>
+<details class="revenue-section">
+<summary id="eligibility-matrix-heading">Net sales less COGS and transaction fees</summary>
+<p class="note">Rows set the minimum and columns set the maximum. Eligibility starts above the minimum and includes the maximum. Matching bounds show the no-voucher baseline. The highest result is highlighted.</p>
+<div class="table-wrap" tabindex="0" aria-labelledby="eligibility-matrix-heading"><table id="eligibility-matrix" class="eligibility-table eligibility-matrix"></table></div>
+</details>
+<details class="revenue-section">
+<summary>Custom eligibility range</summary>
 <div class="eligibility-bounds">
 <div class="bounds-title"><span>Eligible starting OOP cohorts</span><strong id="rev-bounds-summary"></strong>
 </div>
@@ -45,9 +69,7 @@
 <div class="bounds-endpoints"><div><span>FROM</span><strong id="rev-lower-label"></strong></div><div><span>THROUGH</span><strong id="rev-upper-label"></strong></div></div>
 <p id="rev-bounds-help" class="bounds-help">Drag either goalpost to set the eligible range. Use arrow keys for precise changes.</p>
 </div>
-<p id="revenue-eligibility-note" class="note">Eligibility changes apply to the next simulation.</p>
-<div class="run-controls"><button id="run-batch" disabled>Run simulation <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<p id="batch-status" role="status">Choose the patient count, then run the simulation.</p></div></div>
+<p id="revenue-eligibility-note" class="note">Run the simulation above, then adjust the slider to compare a custom range.</p>
 <div class="revenue-overview" aria-label="Simulation totals" aria-live="polite">
 <div><span>Patients simulated</span><strong id="overview-patients">—</strong></div>
 <div><span>Completed fills</span><strong id="overview-fills">—</strong></div>
@@ -67,6 +89,7 @@
 </table>
 </div>
 <p class="note">Gross revenue = WAC × completed fills. Net revenue subtracts starting-cohort GTN and actual program spend. The final row also subtracts 1% of WAC for COGS and $6.50 per eVouchered fill. WAC is fixed by product.</p>
+</details>
 </section>
 <section id="simulation-panel" class="tab-panel" role="tabpanel" aria-labelledby="simulation-tab" hidden>
 <div class="workspace">

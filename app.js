@@ -3,8 +3,8 @@ import { getProduct } from './products.js';
 import { selectedProductId, onProductChange, beginRun } from './product-ui.js';
 import { patientVolumeType, onPatientVolumeChange } from './volume-ui.js';
 import { eligibleCohortIds, onEligibilityChange } from './eligibility-ui.js';
-import { createCohortRun, addPatientToRun, simulatePatientBatch } from './batch.js';
-import { renderRevenueTab } from './revenue-ui.js';
+import { createCohortRun, addPatientToRun, revenueRunForPolicy, simulateRevenueComparison } from './batch.js';
+import { renderEligibilityComparison, renderRevenueTab } from './revenue-ui.js';
 import './tabs.js';
 import { getBrackets, generatePatient, calculateRevenue } from './simulation.js';
 import { getSubfillOopCents } from './subfill-distributions.js';
@@ -43,7 +43,7 @@ renderProductInfo();
 
 onEligibilityChange(() => {
   document.querySelector('#settings-note').textContent = 'Eligibility changed. Generate a patient or run a batch to apply it; existing results keep their original eligibility.';
-  document.querySelector('#revenue-eligibility-note').textContent = 'Eligibility changed. Run the simulation again to apply these bounds; displayed results keep their previous eligibility.';
+  if (currentBatch) renderCustomRevenue();
 });
 settings.addEventListener('submit', event => event.preventDefault());
 
@@ -154,16 +154,24 @@ function renderPatient(patient) {
   }
 }
 
-function renderRevenue() {
+function renderCustomRevenue() {
   const wacCents = getProduct(productId()).wacCents;
-  const valid = Number.isSafeInteger(wacCents);
-  let run = currentBatch;
+  let run = currentBatch ? revenueRunForPolicy(currentBatch, { eligibleCohortIds: eligibleCohortIds() }) : null;
   if (!run && currentPatient) {
     run = createCohortRun(currentPatient.voucherPolicy, currentPatient.patientType, currentPatient.productId);
     addPatientToRun(run, currentPatient);
   }
   renderRevenueTab(run, wacCents, productId());
+  document.querySelector('#revenue-eligibility-note').textContent = currentBatch
+    ? 'Adjust the slider to compare a custom range using the same simulated patients.'
+    : 'Run the simulation above, then adjust the slider to compare a custom range.';
+}
+
+function renderRevenue() {
+  renderCustomRevenue();
   if (!currentPatient) return;
+  const wacCents = getProduct(productId()).wacCents;
+  const valid = Number.isSafeInteger(wacCents);
   const amounts = valid ? calculateRevenue(currentPatient, wacCents) : null;
   document.querySelector('#revenue').textContent = amounts ? money(amounts.revenueCents) : '—';
   document.querySelector('#gtn-rate').textContent = `(${currentPatient.bracket.gtnRatePercent}%)`;
@@ -191,23 +199,24 @@ function renderRevenue() {
 }
 
 renderRevenue();
+renderEligibilityComparison(currentBatch, productId());
 document.querySelector('#run-batch').addEventListener('click', async () => {
   const countInput = document.querySelector('#patient-count');
   if (!countInput.reportValidity()) return;
   const patientCount = Number(countInput.value);
-  const policy = { eligibleCohortIds: eligibleCohortIds() };
   const patientType = patientVolumeType();
   const selectedProduct = productId();
   const status = document.querySelector('#batch-status');
   const finishRun = beginRun();
   countInput.disabled = true;
   try {
-    const run = await simulatePatientBatch({ patientCount, policy, patientType, productId: selectedProduct,
+    const run = await simulateRevenueComparison({ patientCount, patientType, productId: selectedProduct,
       onProgress: (completed, total) => { status.textContent = `Simulated ${completed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} patients…`; },
     });
     currentBatch = run;
     renderRevenue();
-    status.textContent = `Complete: ${patientCount.toLocaleString('en-US')} patients simulated. This run replaces the previous batch; the individual patient view is unchanged.`;
+    renderEligibilityComparison(currentBatch, selectedProduct);
+    status.textContent = `Complete: ${patientCount.toLocaleString('en-US')} patients simulated across all eligibility ranges.`;
   } catch (error) {
     status.textContent = 'The batch could not complete. Previous results are retained; please retry.';
     console.error(error);
@@ -247,6 +256,6 @@ onProductChange(nextProductId => {
   renderProductInfo();
   if (currentPatient) renderPatient(currentPatient); else clearPatientView();
   renderRevenue();
-  document.querySelector('#batch-status').textContent = currentBatch ? `Showing saved ${getProduct(nextProductId).name} results. Run again to apply the current settings.` : 'Choose the patient count, then run the simulation.';
-  document.querySelector('#revenue-eligibility-note').textContent = 'Eligibility changes apply to the next simulation.';
+  renderEligibilityComparison(currentBatch, nextProductId);
+  document.querySelector('#batch-status').textContent = currentBatch ? `Showing saved ${getProduct(nextProductId).name} results. Run again to apply the current settings.` : 'Run the simulation to compare eligibility ranges for the same patients.';
 });

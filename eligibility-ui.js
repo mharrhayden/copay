@@ -1,8 +1,10 @@
 import { getBrackets } from './cohorts.js';
 import { selectedProductId, onProductChange } from './product-ui.js';
-let brackets = getBrackets(selectedProductId());
+let product = selectedProductId();
+let brackets = getBrackets(product);
 let lower = 0;
 let upper = brackets.length - 1;
+const savedBounds = new Map();
 const listeners = [];
 const get = id => document.querySelector(`#${id}`);
 export function eligibleCohortIds() { return brackets.slice(lower, upper + 1).map(bracket => bracket.id); }
@@ -47,7 +49,10 @@ for (const prefix of ['sim', 'rev']) {
   });
 }
 onProductChange(productId => {
-  brackets = getBrackets(productId); lower = 0; upper = brackets.length - 1;
+  savedBounds.set(product, [lower, upper]);
+  product = productId;
+  brackets = getBrackets(productId);
+  [lower, upper] = savedBounds.get(productId) ?? [0, brackets.length - 1];
   renderTicks(); renderBounds();
 });
 renderTicks(); renderBounds();

@@ -3,7 +3,7 @@ import { getPersistenceCurve } from './persistence.js';
 import { selectStartMonth } from './start-month.js';
 import { getSubfillOopCents, getSubfillWeights } from './subfill-distributions.js';
 
-import { brackets, getBrackets, getDefaultVoucherPolicy } from './cohorts.js';
+import { brackets, getBrackets, getCohortUpperBounds, getDefaultVoucherPolicy } from './cohorts.js';
 export { brackets, getBrackets, getDefaultVoucherPolicy } from './cohorts.js';
 
 function validateDraw(draw) {
@@ -32,13 +32,10 @@ export const defaultVoucherPolicy = Object.freeze({
   eligibleCohortIds: Object.freeze(brackets.map(bracket => bracket.id)),
 });
 
-const upperBoundsCents = [0, 500, 1000, 1500, 2000, 2500, 5000, 10000, 20000, 30000, 40000, 50000, 60000, 80000, 100000, 130000, Infinity];
-
 export function bracketForOop(oopCents, productId = DEFAULT_PRODUCT_ID) {
   const brackets = getBrackets(productId);
   if (!Number.isSafeInteger(oopCents) || oopCents < 0) throw new RangeError('OOP must be nonnegative integer cents.');
-  const index = upperBoundsCents.findIndex(upper => oopCents <= upper);
-  return brackets[Math.min(index, brackets.length - 1)];
+  return brackets[getCohortUpperBounds(productId).findIndex(upper => oopCents <= upper)];
 }
 
 export function validateVoucherPolicy(policy, productId = DEFAULT_PRODUCT_ID) {
@@ -154,11 +151,21 @@ export function simulateYear(bracket, policy = null, random = Math.random, sched
 }
 
 export function generatePatient(sequence, policy = null, random = Math.random, subfillRandom = random, startMonthRandom = random, patientType = 'new', productId = DEFAULT_PRODUCT_ID) {
-  policy ??= getDefaultVoucherPolicy(productId);
+  const plan = createPatientPlan(random, subfillRandom, startMonthRandom, patientType, productId);
+  return simulatePatientPlan(sequence, plan, policy, random);
+}
+
+export function createPatientPlan(random, subfillRandom, startMonthRandom, patientType, productId) {
   const startingMonth = selectStartMonth(startMonthRandom(), patientType, productId);
   const bracket = selectBracket(random(), productId);
-  const voucherPolicy = Object.freeze({ ...policy, eligibleCohortIds: Object.freeze([...policy.eligibleCohortIds]) });
   const schedule = createSubfillSchedule(bracket, subfillRandom, patientType, productId);
+  return { startingMonth, bracket, schedule, patientType, productId };
+}
+
+export function simulatePatientPlan(sequence, plan, policy, random) {
+  const { startingMonth, bracket, schedule, patientType, productId } = plan;
+  policy ??= getDefaultVoucherPolicy(productId);
+  const voucherPolicy = Object.freeze({ ...policy, eligibleCohortIds: Object.freeze([...policy.eligibleCohortIds]) });
   const fills = simulateYear(bracket, voucherPolicy, random, schedule, startingMonth.month, patientType, productId);
   const programSpendCents = fills.reduce((total, fill) => total + fill.voucherCostCents, 0);
   const voucherFillCount = fills.filter(fill => fill.filled && fill.voucherOffered).length;
