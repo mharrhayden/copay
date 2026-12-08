@@ -4,6 +4,7 @@ import { selectStartMonth } from './start-month.js';
 import { getSubfillOopCents, getSubfillWeights } from './subfill-distributions.js';
 
 import { brackets, getBrackets, getCohortUpperBounds, getDefaultVoucherPolicy } from './cohorts.js';
+import { newPatientShare } from './patient-types.js';
 export { brackets, getBrackets, getDefaultVoucherPolicy } from './cohorts.js';
 
 function validateDraw(draw) {
@@ -156,6 +157,11 @@ export function generatePatient(sequence, policy = null, random = Math.random, s
 }
 
 export function createPatientPlan(random, subfillRandom, startMonthRandom, patientType, productId) {
+  if (patientType === 'both') {
+    const draw = random();
+    validateDraw(draw);
+    patientType = draw < newPatientShare ? 'new' : 'continuing';
+  }
   const startingMonth = selectStartMonth(startMonthRandom(), patientType, productId);
   const bracket = selectBracket(random(), productId);
   const schedule = createSubfillSchedule(bracket, subfillRandom, patientType, productId);

@@ -2,6 +2,7 @@ import { getProduct } from './products.js';
 import { getBrackets } from './simulation.js';
 import { getEligibilityCutoffs } from './cohorts.js';
 import { buildRevenueScenarios, cohortRevenue } from './batch.js';
+import { patientTypeLabels } from './patient-types.js';
 const get = id => document.querySelector(`#${id}`);
 const money = cents => new Intl.NumberFormat('en-US', {
   style: 'currency', currency: 'USD', notation: 'compact',
@@ -53,7 +54,7 @@ export function renderRevenueTab(run, wacCents, productId = run?.productId ?? 'p
   get('overview-fills').textContent = financial ? count(financial.totals.fillCount) : '—';
   get('overview-net').textContent = financial ? exactMoney(financial.totals.netRevenueLessCogsTfCents) : '—';
   get('revenue-patient').textContent = run
-    ? `${getProduct(run.productId).name} · ${run.patientType === 'continuing' ? 'Continuing' : 'New'} patients · ${count(run.patientCount)} simulated, grouped by starting OOP cohort.`
+    ? `${getProduct(run.productId).name} · ${run.patientType === 'both' ? 'Both patient types' : `${patientTypeLabels[run.patientType]} patients`} · ${count(run.patientCount)} simulated, grouped by starting OOP cohort.`
     : 'Explore how patient costs, eVoucher support, and completed fills shape annual revenue.';
   get('batch-policy').textContent = run
     ? `Eligibility used for these results: ${run.policy.eligibleCohortIds.length === brackets.length ? 'all starting cohorts' : run.policy.eligibleCohortIds.length ? run.policy.eligibleCohortIds.join(', ') : 'no cohorts'}. WAC is fixed by product.`
@@ -131,7 +132,7 @@ export function renderEligibilityComparison(comparison, productId) {
   const scenarios = comparison ? buildRevenueScenarios(comparison) : null;
   const upperBody = tableBody('upper-bound-table', 'KPI', cutoffs);
   const lowerBody = tableBody('lower-bound-table', 'KPI', cutoffs);
-  const matrixBody = tableBody('eligibility-matrix', 'Minimum / Maximum', cutoffs);
+  const matrixBody = tableBody('eligibility-matrix', 'Lower bound / Upper bound', cutoffs);
   const matrix = cutoffs.map((_, lower) => cutoffs.map((_, upper) => scenarios?.[lower][upper]?.[netSalesKey]));
   const matrixValues = matrix.flat().filter(value => value != null);
   const netBaseline = scenarios?.[0][0][netSalesKey];

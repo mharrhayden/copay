@@ -2,14 +2,15 @@ import { DEFAULT_PRODUCT_ID, getProduct } from './products.js';
 import { createStartMonthStats, addPatientStartMonth } from './start-month.js';
 import { getBrackets, calculateRevenue, createPatientPlan, generatePatient, simulatePatientPlan } from './simulation.js';
 import { getDefaultVoucherPolicy } from './cohorts.js';
+import { newPatientShare } from './patient-types.js';
 
-export function createCohortRun(policy, patientType = 'new', productId = DEFAULT_PRODUCT_ID) {
+export function createCohortRun(policy, patientType = 'new', productId = DEFAULT_PRODUCT_ID, newShare = newPatientShare) {
   getProduct(productId);
   return {
     patientCount: 0,
     productId,
     patientType,
-    startMonthStats: createStartMonthStats(patientType, productId),
+    startMonthStats: createStartMonthStats(patientType, productId, newShare),
     policy: Object.freeze({ eligibleCohortIds: Object.freeze([...policy.eligibleCohortIds]) }),
     cohorts: getBrackets(productId).map(bracket => ({ bracket, productId, patientCount: 0, patientsFilling: 0, fillCount: 0, voucherFillCount: 0, programSpendCents: 0,
       startMonthRows: Array.from({ length: 12 }, (_, index) => ({ startMonth: index + 1, attempting: 0, filling: 0, calendarFills: Array(12).fill(0) })),
@@ -60,11 +61,18 @@ function validatePatientCount(patientCount) {
 
 const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
+function batchPatientType(patientType, index, newCount) {
+  if (patientType !== 'both') return patientType;
+  return index < newCount ? 'new' : 'continuing';
+}
+
 export async function simulatePatientBatch({ patientCount, policy, patientType = 'new', productId = DEFAULT_PRODUCT_ID, random = Math.random, onProgress = () => {}, yieldControl = yieldToBrowser }) {
   validatePatientCount(patientCount);
-  const run = createCohortRun(policy, patientType, productId);
+  const newCount = Math.round(patientCount * newPatientShare);
+  const run = createCohortRun(policy, patientType, productId, newCount / patientCount);
   for (let index = 0; index < patientCount; index++) {
-    addPatientToRun(run, generatePatient(index + 1, run.policy, random, random, random, run.patientType, run.productId));
+    const type = batchPatientType(patientType, index, newCount);
+    addPatientToRun(run, generatePatient(index + 1, run.policy, random, random, random, type, run.productId));
     if ((index + 1) % 200 === 0 || index + 1 === patientCount) {
       onProgress(index + 1, patientCount);
       await yieldControl();
@@ -75,10 +83,12 @@ export async function simulatePatientBatch({ patientCount, policy, patientType =
 
 export async function simulateRevenueComparison({ patientCount, patientType = 'new', productId = DEFAULT_PRODUCT_ID, random = Math.random, onProgress = () => {}, yieldControl = yieldToBrowser }) {
   validatePatientCount(patientCount);
-  const withoutVoucher = createCohortRun({ eligibleCohortIds: [] }, patientType, productId);
-  const withVoucher = createCohortRun(getDefaultVoucherPolicy(productId), patientType, productId);
+  const newCount = Math.round(patientCount * newPatientShare);
+  const withoutVoucher = createCohortRun({ eligibleCohortIds: [] }, patientType, productId, newCount / patientCount);
+  const withVoucher = createCohortRun(getDefaultVoucherPolicy(productId), patientType, productId, newCount / patientCount);
   for (let index = 0; index < patientCount; index++) {
-    const plan = createPatientPlan(random, random, random, patientType, productId);
+    const type = batchPatientType(patientType, index, newCount);
+    const plan = createPatientPlan(random, random, random, type, productId);
     // Both versions receive the same starting month, costs, and random stream.
     const draws = Array.from({ length: plan.startingMonth.maxFillsInYear * 2 }, () => random());
     for (const run of [withoutVoucher, withVoucher]) {

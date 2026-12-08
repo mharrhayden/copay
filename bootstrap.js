@@ -4,6 +4,7 @@ try {
   const { selectedProductId, onProductChange, onBusyChange, isBusy } = await import('./product-ui.js');
   const { getProduct } = await import('./products.js');
   const { hasPatientData, missingModelInputs, missingPatientInputs } = await import('./model-readiness.js');
+  const { patientTypeLabels } = await import('./patient-types.js');
   function updateAvailability() {
     const productId = selectedProductId();
     const product = getProduct(productId);
@@ -12,7 +13,7 @@ try {
       option.disabled = !hasPatientData(productId, option.value);
       const gaps = missingPatientInputs(productId, option.value);
       const unavailableLabel = gaps.length === 1 && gaps[0] === 'persistence curves' ? ' (persistence needed)' : ' (data needed)';
-      option.textContent = `${option.value === 'new' ? 'New' : 'Continuing'}${option.disabled ? unavailableLabel : ''}`;
+      option.textContent = `${patientTypeLabels[option.value]}${option.disabled ? unavailableLabel : ''}`;
     }
     // Product changes start with a supported type; unavailable tables are never
     // replaced by another product's or another patient's source distributions.

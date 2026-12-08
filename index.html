@@ -24,7 +24,7 @@
 </p>
 <div class="setup-block"><p class="section-label">SIMULATION SETTINGS</p>
 <div class="controls">
-<label>Patient type<select id="volume-type"><option value="new">New</option><option value="continuing">Continuing</option></select>
+<label>Patient type<select id="volume-type"><option value="new">New</option><option value="continuing">Continuing</option><option value="both">Both</option></select>
 </label>
 <label>Number of patients<input id="patient-count" type="number" min="1" max="300000" step="1" value="10000" required>
 </label>
@@ -38,6 +38,11 @@
 <span>Compared with no vouchers. Lower deductions and spend are favorable.</span>
 </div>
 <details class="revenue-section" open>
+<summary id="eligibility-matrix-heading">Net sales by lower and upper eligibility bounds</summary>
+<p class="note">Each cell shows net sales less COGS and transaction fees. Rows set the lower bound and columns set the upper bound. Eligibility starts above the lower bound and includes the upper bound. Matching bounds show the no-voucher baseline. The highest result is outlined.</p>
+<div class="table-wrap" tabindex="0" aria-labelledby="eligibility-matrix-heading"><table id="eligibility-matrix" class="eligibility-table eligibility-matrix"></table></div>
+</details>
+<details class="revenue-section">
 <summary id="upper-bound-heading">Upper bound</summary>
 <p class="note">Starting copays up to each cutoff qualify. The $0 column is the no-voucher baseline.</p>
 <div class="table-wrap" tabindex="0" aria-labelledby="upper-bound-heading"><table id="upper-bound-table" class="eligibility-table"></table></div>
@@ -46,11 +51,6 @@
 <summary id="lower-bound-heading">Lower bound</summary>
 <p class="note">Starting copays above each cutoff qualify, through the highest cost group.</p>
 <div class="table-wrap" tabindex="0" aria-labelledby="lower-bound-heading"><table id="lower-bound-table" class="eligibility-table"></table></div>
-</details>
-<details class="revenue-section">
-<summary id="eligibility-matrix-heading">Net sales less COGS and transaction fees</summary>
-<p class="note">Rows set the minimum and columns set the maximum. Eligibility starts above the minimum and includes the maximum. Matching bounds show the no-voucher baseline. The highest result is highlighted.</p>
-<div class="table-wrap" tabindex="0" aria-labelledby="eligibility-matrix-heading"><table id="eligibility-matrix" class="eligibility-table eligibility-matrix"></table></div>
 </details>
 <details class="revenue-section">
 <summary>Custom eligibility range</summary>
@@ -258,7 +258,7 @@
 <div class="table-wrap">
 <table class="patient-utilization-table">
 <thead>
-<tr><th>Cohort</th><th>Probability</th><th>Assigned OOP</th><th>New patient abandonment</th><th>GTN</th><th>Copay surprise</th>
+<tr><th>Cohort</th><th>Probability</th><th id="assigned-oop-heading">Assigned OOP</th><th>New patient abandonment</th><th>GTN</th><th>Copay surprise</th>
 </tr>
 </thead>
 <tbody id="distribution">

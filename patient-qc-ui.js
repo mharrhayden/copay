@@ -5,13 +5,14 @@ import { buildPatientQc, buildMostPopulatedCohortMatrix, getPatientQcBenchmark }
 import { DEFAULT_PRODUCT_ID, getProduct } from './products.js';
 import { patientVolumeType, onPatientVolumeChange } from './volume-ui.js';
 import { eligibleCohortIds, onEligibilityChange } from './eligibility-ui.js';
+import { patientTypeLabels } from './patient-types.js';
 
 const get = id => document.querySelector(`#${id}`);
 const metrics = ['attempting', 'filling', 'scripts', 'scriptsPerPatient'];
 let displayedRun = null;
 function description(run) {
   const ids = run.policy.eligibleCohortIds;
-  return `${getProduct(run.productId).name} · ${run.patientType === 'continuing' ? 'Continuing' : 'New'} · eligible starting cohorts ${ids.length ? `${ids[0]}–${ids.at(-1)}` : 'none'}`;
+  return `${getProduct(run.productId).name} · ${patientTypeLabels[run.patientType]} · eligible starting cohorts ${ids.length ? `${ids[0]}–${ids.at(-1)}` : 'none'}`;
 }
 function currentSettings() {
   return { productId: get('product').value || DEFAULT_PRODUCT_ID, patientType: patientVolumeType(), policy: { eligibleCohortIds: eligibleCohortIds() } };
@@ -24,14 +25,14 @@ function renderContext() {
     : `Current QC settings: ${current}. Product, type, and eligible bounds come from Revenue summary.`;
   const { productId, patientType } = displayedRun ?? settings;
   const product = getProduct(productId).name;
-  const patientLabel = patientType === 'continuing' ? 'Continuing' : 'New';
+  const patientLabel = patientType === 'both' ? 'both patient types' : `${patientTypeLabels[patientType]} patients`;
   const note = get('patient-qc-benchmark-note');
-  if (productId === 'product-x') {
+  if (productId === 'product-x' && patientType !== 'both') {
     note.textContent = 'Product X illustrative reference: synthetic benchmark values for both New and Continuing patients.';
   } else if (getPatientQcBenchmark(productId, patientType)) {
-    note.textContent = `${product} · ${patientLabel} patients · reference from the original model.`;
+    note.textContent = `${product} · ${patientLabel} · reference from the original model.`;
   } else {
-    note.textContent = `No reference benchmark is available for ${product} · ${patientLabel} patients.`;
+    note.textContent = `No reference benchmark is available for ${product} · ${patientLabel}.`;
   }
 }
 function formatValue(value, key) {

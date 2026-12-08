@@ -8,6 +8,7 @@ import { renderEligibilityComparison, renderRevenueTab } from './revenue-ui.js';
 import './tabs.js';
 import { getBrackets, generatePatient, calculateRevenue } from './simulation.js';
 import { getSubfillOopCents } from './subfill-distributions.js';
+import { newPatientShare, patientTypeLabels } from './patient-types.js';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = cents => currency.format(cents / 100);
@@ -28,9 +29,15 @@ function renderProductInfo() {
   body.replaceChildren();
   const brackets = getBrackets(productId());
   const patientType = patientVolumeType();
+  const both = patientType === 'both';
+  document.querySelector('#assigned-oop-heading').textContent = both ? 'Average assigned OOP' : 'Assigned OOP';
   for (const bracket of brackets) {
     const row = document.createElement('tr');
-    for (const value of [`${bracket.id}. ${bracket.label}`, probability(bracket), money(getSubfillOopCents(bracket, bracket, patientType)), abandonment(bracket), `${bracket.gtnRatePercent}%`, percent(bracket.surpriseDropoffBasisPoints / 10000)]) {
+    const assignedOop = both
+      ? getSubfillOopCents(bracket, bracket, 'new') * newPatientShare +
+        getSubfillOopCents(bracket, bracket, 'continuing') * (1 - newPatientShare)
+      : getSubfillOopCents(bracket, bracket, patientType);
+    for (const value of [`${bracket.id}. ${bracket.label}`, probability(bracket), money(assignedOop), abandonment(bracket), `${bracket.gtnRatePercent}%`, percent(bracket.surpriseDropoffBasisPoints / 10000)]) {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     }
     body.append(row);
@@ -76,7 +83,7 @@ function renderPatient(patient) {
   document.querySelector('#patient-id').textContent = patient.id;
   document.querySelector('#oop').textContent = money(patient.oopCents);
   document.querySelector('#bracket').textContent = `${patient.bracket.id}. ${patient.bracket.label}`;
-  document.querySelector('#patient-volume-type').textContent = patient.patientType === 'continuing' ? 'Continuing' : 'New';
+  document.querySelector('#patient-volume-type').textContent = patientTypeLabels[patient.patientType];
   document.querySelector('#start-month').textContent = `Month ${patient.startMonth}`;
   document.querySelector('#max-year-fills').textContent = String(patient.maxFillsInYear);
   document.querySelector('#probability').textContent = probability(patient.bracket);
@@ -100,7 +107,7 @@ function renderPatient(patient) {
   document.querySelector('#policy-summary').textContent = eligible
     ? `Eligible cohort · fills 1–2: EB, no per-fill maximum within annual balance · fills 3–12: up to ${money(getProduct(patient.productId).standardBuydownCents)} per fill.`
     : 'Ineligible cohort · no eVoucher.';
-  document.querySelector('#policy-summary').textContent += ` Annual support maximum: ${money(patient.annualSupportCapCents)}. Persistence table: ${patient.patientType === 'continuing' ? 'Continuing' : 'New'}.`;
+  document.querySelector('#policy-summary').textContent += ` Annual support maximum: ${money(patient.annualSupportCapCents)}. Persistence table: ${patientTypeLabels[patient.patientType]}.`;
   currentPatient = patient;
   renderRevenue();
   document.querySelector('#fill-bar').style.width = `${patient.fillCount / patient.maxFillsInYear * 100}%`;
@@ -123,7 +130,7 @@ function renderPatient(patient) {
       status: fill.status,
       'original-cohort': `${patient.bracket.id}. ${patient.bracket.label}`,
       'original-probability': probability(patient.bracket),
-      'oop-distribution': fill.subfillType === 'continuing' ? 'Continuing' : 'New',
+      'oop-distribution': patientTypeLabels[fill.subfillType],
       'pre-voucher-cohort': `${fill.preVoucherBracket.id}. ${fill.preVoucherBracket.label}`,
       'subfill-probability': percent(fill.subfillProbability),
       'initial-oop': money(fill.initialOopCents),
@@ -135,7 +142,7 @@ function renderPatient(patient) {
       oop: money(benefit.effectiveOopCents),
       spend: money(fill.voucherCostCents ?? 0),
       cohort: `${behavior.id}. ${behavior.label}`,
-      'persistence-type': fill.persistenceType === 'continuing' ? 'Continuing' : 'New',
+      'persistence-type': patientTypeLabels[fill.persistenceType],
       abandonment: fill.appliesAbandonment ? abandonment(behavior) : '—',
       retention: `${fill.cohortRetentionPercent}%`,
       persistence: percent(baseChance),
@@ -227,7 +234,8 @@ document.querySelector('#run-batch').addEventListener('click', async () => {
 
 onPatientVolumeChange(type => {
   renderProductInfo();
-  document.querySelector('#batch-status').textContent = `${type === 'continuing' ? 'Continuing' : 'New'} patients selected (monthly volume, persistence, and Initial OOP distribution). Run a new batch to apply it; existing results keep their original volume split.`;
+  const selection = type === 'both' ? 'Both patient types' : `${patientTypeLabels[type]} patients`;
+  document.querySelector('#batch-status').textContent = `${selection} selected. Run the simulation to apply the selection.`;
 });
 
 function clearPatientView() {

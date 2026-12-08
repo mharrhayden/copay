@@ -4,6 +4,7 @@ import { demoData } from './demo-data.js';
 
 export const patientQcBenchmarks = demoData['product-x'].benchmarks;
 export function getPatientQcBenchmark(productId, patientType = 'new') {
+  if (patientType === 'both') return null;
   const data = demoData[productId];
   return data?.benchmarksByPatientType?.[patientType] ?? data?.benchmarks ?? null;
 }
