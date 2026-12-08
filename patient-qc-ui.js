@@ -1,7 +1,7 @@
 import { getBrackets } from './cohorts.js';
 import { selectedProductId, onProductChange, beginRun } from './product-ui.js';
 import { simulatePatientBatch } from './batch.js';
-import { buildPatientQc, buildMostPopulatedCohortMatrix } from './patient-qc.js';
+import { buildPatientQc, buildMostPopulatedCohortMatrix, getPatientQcBenchmark } from './patient-qc.js';
 import { DEFAULT_PRODUCT_ID, getProduct } from './products.js';
 import { patientVolumeType, onPatientVolumeChange } from './volume-ui.js';
 import { eligibleCohortIds, onEligibilityChange } from './eligibility-ui.js';
@@ -17,10 +17,22 @@ function currentSettings() {
   return { productId: get('product').value || DEFAULT_PRODUCT_ID, patientType: patientVolumeType(), policy: { eligibleCohortIds: eligibleCohortIds() } };
 }
 function renderContext() {
-  const current = description(currentSettings());
+  const settings = currentSettings();
+  const current = description(settings);
   get('patient-qc-settings').textContent = displayedRun
     ? `Displayed QC run: ${description(displayedRun)}. Current selection: ${current}. Run again to apply the current selection.`
     : `Current QC settings: ${current}. Product, type, and eligible bounds come from Revenue summary.`;
+  const { productId, patientType } = displayedRun ?? settings;
+  const product = getProduct(productId).name;
+  const patientLabel = patientType === 'continuing' ? 'Continuing' : 'New';
+  const note = get('patient-qc-benchmark-note');
+  if (productId === 'product-x') {
+    note.textContent = 'Product X illustrative reference: synthetic benchmark values for both New and Continuing patients.';
+  } else if (getPatientQcBenchmark(productId, patientType)) {
+    note.textContent = `${product} · ${patientLabel} patients · reference from the original model.`;
+  } else {
+    note.textContent = `No reference benchmark is available for ${product} · ${patientLabel} patients.`;
+  }
 }
 function formatValue(value, key) {
   return value == null ? '—' : key === 'scriptsPerPatient' ? value.toFixed(2) : value.toLocaleString('en-US');
@@ -43,7 +55,6 @@ function appendRow(body, label, data, difference = false) {
 function renderTables(run = null) {
   const productId = run?.productId ?? selectedProductId();
   const data = run ? buildPatientQc(run) : null;
-  get('patient-qc-benchmark-note').textContent = productId === 'product-x' ? 'Product X illustrative reference: synthetic benchmark values, held fixed for New and Continuing.' : 'Product Y has no illustrative reference benchmark. Simulated results and the monthly matrix are available; reference differences are shown as a dash.';
   for (const id of ['patient-qc-actual', 'patient-qc-difference', 'patient-qc-actual-total', 'patient-qc-difference-total']) get(id).replaceChildren();
   getBrackets(productId).forEach((bracket, index) => {
     const label = `${bracket.id}. ${bracket.label}`;

@@ -1,4 +1,6 @@
-// Illustrative synthetic inputs; program rules are preserved separately in each catalog entry.
+import { additionalProductData } from './additional-product-data.js';
+
+// Illustrative inputs; program rules are preserved separately in each catalog entry.
 const data = {
   "product-x": {
     "product": {
@@ -9252,4 +9254,4 @@ function deepFreeze(value) {
   }
   return value;
 }
-export const demoData = deepFreeze(data);
+export const demoData = deepFreeze({ ...data, ...additionalProductData });

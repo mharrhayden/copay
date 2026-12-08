@@ -6,9 +6,9 @@
 <div>
 <p class="eyebrow">COPAY · PATIENT ECONOMICS</p>
 <h1>Patient &amp; eVoucher simulator</h1>
-<p class="demo-note">Illustrative simulation · synthetic product data</p>
+<p class="demo-note">Illustrative simulation</p>
 </div>
-<label for="product">Product<select id="product"><option value="product-x">Product X</option><option value="product-y">Product Y</option></select>
+<label for="product">Product<select id="product"><option value="product-x">Product X</option><option value="product-y">Product Y</option><option value="product-z">Product Z</option><option value="product-a">Product A</option></select>
 </label>
 </header>
 <section id="recovery-notice" class="recovery-notice" role="status" hidden>Patient simulation needs the OOP distribution table for the selected patient type.</section>
@@ -196,7 +196,7 @@
 </tr>
 <tr id="fill-oop-cohort"><th scope="row">Final OOP cohort</th>
 </tr>
-<tr id="fill-surprise-rate"><th scope="row">Surprise rate at final OOP</th>
+<tr id="fill-surprise-rate"><th scope="row">Copay surprise rate</th>
 </tr>
 <tr id="fill-surprise-applies"><th scope="row">Surprise applied this fill?</th>
 </tr>
@@ -207,7 +207,7 @@
 </tbody>
 </table>
 </div>
-<p class="year-note">Initial abandonment applies once after the first voucher offer. Later continuation uses the first fill's post-support cohort and the selected patient's persistence table. Each subsequent fill with remaining copay also faces an independent surprise drop-off. No restarts or fills after December.</p>
+<p class="year-note">New patients face abandonment on fill 1 and copay surprise on later fills with a remaining copay. Continuing patients start with no copay change. On later fills, their surprise rate comes from any increase over their previous copay after support. Persistence uses the first fill’s post-support cost group. Fills end in December.</p>
 </section>
 <form id="voucher-settings" class="voucher-settings">
 <p class="eyebrow">AUTOMATIC ASSISTANCE</p>
@@ -235,7 +235,7 @@
 <div class="table-wrap">
 <table class="patient-utilization-table">
 <thead>
-<tr><th>Cohort</th><th>Probability</th><th>Assigned OOP</th><th>Abandonment</th><th>GTN</th><th>Copay surprise</th>
+<tr><th>Cohort</th><th>Probability</th><th>Assigned OOP</th><th>New patient abandonment</th><th>GTN</th><th>Copay surprise</th>
 </tr>
 </thead>
 <tbody id="distribution">
@@ -265,9 +265,9 @@
 </tfoot>
 </table>
 </div>
-<h3>Percentage difference from illustrative benchmark</h3>
+<h3>Percentage difference from benchmark</h3>
 <p id="patient-qc-benchmark-note" class="note"></p>
-<p class="note">(Simulated − benchmark) / benchmark × 100. Scripts / Patient uses filling patients as the denominator. Hover over differences to inspect the actual and reference values. Differences are descriptive; the benchmark remains fixed for both patient types.</p>
+<p class="note">(Simulated − benchmark) / benchmark × 100. Scripts / Patient uses filling patients as the denominator. Hover over differences to see the simulated and benchmark values.</p>
 <div class="table-wrap">
 <table class="patient-utilization-table">
 <thead>

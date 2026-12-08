@@ -3,6 +3,11 @@ import { getBrackets } from './cohorts.js';
 import { demoData } from './demo-data.js';
 
 export const patientQcBenchmarks = demoData['product-x'].benchmarks;
+export function getPatientQcBenchmark(productId, patientType = 'new') {
+  const data = demoData[productId];
+  return data?.benchmarksByPatientType?.[patientType] ?? data?.benchmarks ?? null;
+}
+
 export function percentageDifference(actual, benchmark) {
   return actual == null || benchmark == null || benchmark === 0 ? null : (actual - benchmark) / benchmark * 100;
 }
@@ -16,14 +21,16 @@ function compare(actual, benchmark) {
   return Object.fromEntries(Object.keys(benchmark).map(key => [key, percentageDifference(actual[key], benchmark[key])]));
 }
 export function buildPatientQc(run) {
+  const reference = getPatientQcBenchmark(run.productId, run.patientType);
   const rows = getBrackets(run.productId).map(bracket => {
     const cohort = run.cohorts.find(item => item.bracket.id === bracket.id);
     const actual = { attempting: cohort.patientCount, filling: cohort.patientsFilling, scripts: cohort.fillCount, scriptsPerPatient: cohort.patientsFilling ? cohort.fillCount / cohort.patientsFilling : null };
-    const benchmark = run.productId === 'product-x' ? patientQcBenchmarks[bracket.id] : null;
+    const row = reference?.[bracket.id];
+    const benchmark = row ? { ...row, scriptsPerPatient: row.scriptsPerPatient ?? (row.filling ? row.scripts / row.filling : null) } : null;
     return { bracket, actual, benchmark, differences: compare(actual, benchmark) };
   });
   const actual = totals(rows.map(row => row.actual));
-  const benchmark = run.productId === 'product-x' ? totals(Object.values(patientQcBenchmarks)) : null;
+  const benchmark = reference ? totals(Object.values(reference)) : null;
   return { rows, total: { actual, benchmark, differences: compare(actual, benchmark) } };
 }
 

@@ -1,7 +1,7 @@
 import { DEFAULT_PRODUCT_ID, getProduct } from './products.js';
 import { getPersistenceCurve } from './persistence.js';
 import { selectStartMonth } from './start-month.js';
-import { getSubfillWeights } from './subfill-distributions.js';
+import { getSubfillOopCents, getSubfillWeights } from './subfill-distributions.js';
 
 import { brackets, getBrackets, getDefaultVoucherPolicy } from './cohorts.js';
 export { brackets, getBrackets, getDefaultVoucherPolicy } from './cohorts.js';
@@ -36,9 +36,9 @@ const upperBoundsCents = [0, 500, 1000, 1500, 2000, 2500, 5000, 10000, 20000, 30
 
 export function bracketForOop(oopCents, productId = DEFAULT_PRODUCT_ID) {
   const brackets = getBrackets(productId);
-  const bounds = productId === 'product-y' ? [...upperBoundsCents.slice(0, 15), Infinity] : upperBoundsCents;
   if (!Number.isSafeInteger(oopCents) || oopCents < 0) throw new RangeError('OOP must be nonnegative integer cents.');
-  return brackets[bounds.findIndex(upper => oopCents <= upper)];
+  const index = upperBoundsCents.findIndex(upper => oopCents <= upper);
+  return brackets[Math.min(index, brackets.length - 1)];
 }
 
 export function validateVoucherPolicy(policy, productId = DEFAULT_PRODUCT_ID) {
@@ -84,7 +84,9 @@ export function selectSubfill(originalBracket, month, draw = Math.random(), pati
     const weight = weights[month - 1];
     cumulative += weight;
     if (draw * total < cumulative) {
-      return Object.freeze({ month, subfillType: patientType, subfillPercentile: draw, preVoucherBracket: brackets.find(bracket => bracket.id === id), initialOopCents: brackets.find(bracket => bracket.id === id).oopCents, subfillProbability: weight / total, subfillSourcePercent: weight / 100, subfillTotalPercent: total / 100 });
+      const preVoucherBracket = brackets.find(bracket => bracket.id === id);
+      const initialOopCents = getSubfillOopCents(originalBracket, preVoucherBracket, patientType, productId);
+      return Object.freeze({ month, subfillType: patientType, subfillPercentile: draw, preVoucherBracket, initialOopCents, subfillProbability: weight / total, subfillSourcePercent: weight / 100, subfillTotalPercent: total / 100 });
     }
   }
   throw new Error('Invalid subfill weights.');
@@ -112,16 +114,24 @@ export function simulateYear(bracket, policy = null, random = Math.random, sched
   const fills = [];
   let annualRemainingCents = getProduct(productId).annualBuydownCapCents;
   let stopped = false;
+  const continuing = patientType === 'continuing';
   for (const planned of schedule) {
     const { month, initialOopCents } = planned;
     const voucherOffered = eligible && annualRemainingCents > 0;
     const { benefitType, scheduledBuydownCents, annualCapLimited, buydownCents, effectiveOopCents } = voucherBenefit(initialOopCents, month, eligible, productId, annualRemainingCents);
     const oopBracket = bracketForOop(effectiveOopCents, productId);
-    const persistenceProbability = month === 1 ? 1 - behaviorBracket.abandonmentBasisPoints / 10000 : continuationProbability(behaviorBracket, month, patientType);
-    const copaySurprise = month > 1 && effectiveOopCents > 0;
-    const surpriseDropoffProbability = copaySurprise ? oopBracket.surpriseDropoffBasisPoints / 10000 : 0;
+    const appliesAbandonment = month === 1 && !continuing;
+    const persistenceProbability = month === 1
+      ? appliesAbandonment ? 1 - behaviorBracket.abandonmentBasisPoints / 10000 : 1
+      : continuationProbability(behaviorBracket, month, patientType);
+    // The first modeled fill establishes the copay baseline for returning patients.
+    const previousCopayCents = fills.at(-1)?.effectiveOopCents ?? effectiveOopCents;
+    const surpriseOopCents = continuing ? Math.max(0, effectiveOopCents - previousCopayCents) : effectiveOopCents;
+    const surpriseBracket = continuing ? bracketForOop(surpriseOopCents, productId) : oopBracket;
+    const copaySurprise = month > 1 && surpriseOopCents > 0;
+    const surpriseDropoffProbability = copaySurprise ? surpriseBracket.surpriseDropoffBasisPoints / 10000 : 0;
     const decisionProbability = persistenceProbability * (1 - surpriseDropoffProbability);
-    const inputs = { ...planned, persistenceType: patientType, cohortRetentionPercent: persistenceCurve[month - 1], previousCohortRetentionPercent: month > 1 ? persistenceCurve[month - 2] : null, calendarMonth: startMonth + month - 1, inYear: startMonth + month - 1 <= 12, annualSupportBeforeCents: annualRemainingCents, voucherOffered, benefitType, scheduledBuydownCents, annualCapLimited, buydownCents, effectiveOopCents, oopBracket, behaviorBracket, persistenceProbability, copaySurprise, surpriseDropoffProbability, decisionProbability };
+    const inputs = { ...planned, persistenceType: patientType, cohortRetentionPercent: persistenceCurve[month - 1], previousCohortRetentionPercent: month > 1 ? persistenceCurve[month - 2] : null, calendarMonth: startMonth + month - 1, inYear: startMonth + month - 1 <= 12, annualSupportBeforeCents: annualRemainingCents, voucherOffered, benefitType, scheduledBuydownCents, annualCapLimited, buydownCents, effectiveOopCents, oopBracket, behaviorBracket, appliesAbandonment, persistenceProbability, copaySurprise, surpriseOopCents, surpriseBracket, surpriseDropoffProbability, decisionProbability };
     if (!inputs.inYear) {
       fills.push(Object.freeze({ ...inputs, attempted: false, filled: false, status: 'Outside year', annualSupportAfterCents: annualRemainingCents, voucherCostCents: 0, surpriseDraw: null, surpriseDropped: false }));
       continue;
@@ -131,11 +141,11 @@ export function simulateYear(bracket, policy = null, random = Math.random, sched
       continue;
     }
     const baseDraw = draw();
-    const persisted = month === 1 ? selectOutcome(behaviorBracket, baseDraw) === 'Filled' : baseDraw < persistenceProbability;
+    const persisted = appliesAbandonment ? selectOutcome(behaviorBracket, baseDraw) === 'Filled' : baseDraw < persistenceProbability;
     const surpriseDraw = persisted && copaySurprise ? draw() : null;
-    const surpriseDropped = surpriseDraw !== null && Math.floor(surpriseDraw * 10000) < oopBracket.surpriseDropoffBasisPoints;
+    const surpriseDropped = surpriseDraw !== null && Math.floor(surpriseDraw * 10000) < surpriseBracket.surpriseDropoffBasisPoints;
     const filled = persisted && !surpriseDropped;
-    const status = filled ? 'Filled' : month === 1 ? 'Abandoned' : surpriseDropped ? 'Copay surprise' : 'Stopped';
+    const status = filled ? 'Filled' : surpriseDropped ? 'Copay surprise' : appliesAbandonment ? 'Abandoned' : 'Stopped';
     annualRemainingCents -= filled ? buydownCents : 0;
     fills.push(Object.freeze({ ...inputs, annualSupportAfterCents: annualRemainingCents, attempted: true, filled, status, surpriseDropped, baseDraw, surpriseDraw, voucherCostCents: filled ? buydownCents : 0 }));
     stopped = !filled;
@@ -153,7 +163,7 @@ export function generatePatient(sequence, policy = null, random = Math.random, s
   const programSpendCents = fills.reduce((total, fill) => total + fill.voucherCostCents, 0);
   const voucherFillCount = fills.filter(fill => fill.filled && fill.voucherOffered).length;
   const outcome = fills[0].filled ? 'Filled' : 'Abandoned';
-  return Object.freeze({ id: `Patient ${String(sequence).padStart(4, '0')}`, bracket, oopCents: bracket.oopCents, productId, patientType, startMonth: startingMonth.month, startMonthProbability: startingMonth.probability, maxFillsInYear: startingMonth.maxFillsInYear, outcome, fillCount: fills.filter(fill => fill.filled).length, fills, voucherPolicy, programSpendCents, voucherFillCount, annualSupportCapCents: getProduct(productId).annualBuydownCapCents, annualSupportRemainingCents: fills.at(-1).annualSupportAfterCents });
+  return Object.freeze({ id: `Patient ${String(sequence).padStart(4, '0')}`, bracket, oopCents: schedule[0].initialOopCents, productId, patientType, startMonth: startingMonth.month, startMonthProbability: startingMonth.probability, maxFillsInYear: startingMonth.maxFillsInYear, outcome, fillCount: fills.filter(fill => fill.filled).length, fills, voucherPolicy, programSpendCents, voucherFillCount, annualSupportCapCents: getProduct(productId).annualBuydownCapCents, annualSupportRemainingCents: fills.at(-1).annualSupportAfterCents });
 }
 
 export function calculateRevenue(patient, wacCents = getProduct(patient.productId ?? DEFAULT_PRODUCT_ID).wacCents) {

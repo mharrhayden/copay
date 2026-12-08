@@ -7,6 +7,7 @@ import { createCohortRun, addPatientToRun, simulatePatientBatch } from './batch.
 import { renderRevenueTab } from './revenue-ui.js';
 import './tabs.js';
 import { getBrackets, generatePatient, calculateRevenue } from './simulation.js';
+import { getSubfillOopCents } from './subfill-distributions.js';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = cents => currency.format(cents / 100);
@@ -26,9 +27,10 @@ function renderProductInfo() {
   const body = document.querySelector('#distribution');
   body.replaceChildren();
   const brackets = getBrackets(productId());
+  const patientType = patientVolumeType();
   for (const bracket of brackets) {
     const row = document.createElement('tr');
-    for (const value of [`${bracket.id}. ${bracket.label}`, probability(bracket), money(bracket.oopCents), abandonment(bracket), `${bracket.gtnRatePercent}%`, percent(bracket.surpriseDropoffBasisPoints / 10000)]) {
+    for (const value of [`${bracket.id}. ${bracket.label}`, probability(bracket), money(getSubfillOopCents(bracket, bracket, patientType)), abandonment(bracket), `${bracket.gtnRatePercent}%`, percent(bracket.surpriseDropoffBasisPoints / 10000)]) {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     }
     body.append(row);
@@ -80,7 +82,7 @@ function renderPatient(patient) {
   document.querySelector('#probability').textContent = probability(patient.bracket);
   document.querySelector('#effective-oop').textContent = money(firstFill.effectiveOopCents);
   document.querySelector('#behavior-cohort').textContent = `${firstFill.behaviorBracket.id}. ${firstFill.behaviorBracket.label}`;
-  document.querySelector('#abandonment').textContent = abandonment(firstFill.behaviorBracket);
+  document.querySelector('#abandonment').textContent = firstFill.appliesAbandonment ? abandonment(firstFill.behaviorBracket) : '—';
   document.querySelector('#outcome').textContent = patient.outcome;
   document.querySelector('#outcome').dataset.outcome = patient.outcome.toLowerCase();
   document.querySelector('#patient-hint').textContent = 'Original OOP · before assistance';
@@ -96,8 +98,8 @@ function renderPatient(patient) {
   }
   const eligible = policy.eligibleCohortIds.includes(patient.bracket.id);
   document.querySelector('#policy-summary').textContent = eligible
-    ? `Eligible cohort · fills 1–2: EB, no per-fill maximum within annual balance · fills 3–12: up to ${money(getProduct(patient.productId).standardBuydownCents)} per fill · persistence stays in the first-fill cohort; each later fill with remaining copay adds surprise drop-off.`
-    : 'Ineligible cohort · no eVoucher · persistence uses the first-fill cohort; surprise uses each fill’s remaining copay.';
+    ? `Eligible cohort · fills 1–2: EB, no per-fill maximum within annual balance · fills 3–12: up to ${money(getProduct(patient.productId).standardBuydownCents)} per fill.`
+    : 'Ineligible cohort · no eVoucher.';
   document.querySelector('#policy-summary').textContent += ` Annual support maximum: ${money(patient.annualSupportCapCents)}. Persistence table: ${patient.patientType === 'continuing' ? 'Continuing' : 'New'}.`;
   currentPatient = patient;
   renderRevenue();
@@ -113,7 +115,7 @@ function renderPatient(patient) {
     const benefit = fill;
     const oopBracket = fill.oopBracket;
     const surpriseApplies = fill.copaySurprise;
-    const surpriseRate = oopBracket.surpriseDropoffBasisPoints / 10000;
+    const surpriseRate = fill.surpriseBracket.surpriseDropoffBasisPoints / 10000;
     const appliedSurprise = fill.surpriseDropoffProbability;
     const baseChance = fill.persistenceProbability;
     const values = {
@@ -134,12 +136,12 @@ function renderPatient(patient) {
       spend: money(fill.voucherCostCents ?? 0),
       cohort: `${behavior.id}. ${behavior.label}`,
       'persistence-type': fill.persistenceType === 'continuing' ? 'Continuing' : 'New',
-      abandonment: fill.month === 1 ? abandonment(behavior) : 'Not reapplied',
+      abandonment: fill.appliesAbandonment ? abandonment(behavior) : '—',
       retention: `${fill.cohortRetentionPercent}%`,
       persistence: percent(baseChance),
       'oop-cohort': `${oopBracket.id}. ${oopBracket.label}`,
       'surprise-rate': percent(surpriseRate),
-      'surprise-applies': surpriseApplies ? 'Yes · remaining copay' : 'No',
+      'surprise-applies': surpriseApplies ? `Yes · ${money(fill.surpriseOopCents)}` : 'No',
       surprise: percent(appliedSurprise),
       chance: percent(baseChance * (1 - appliedSurprise)),
     };
@@ -215,6 +217,7 @@ document.querySelector('#run-batch').addEventListener('click', async () => {
 });
 
 onPatientVolumeChange(type => {
+  renderProductInfo();
   document.querySelector('#batch-status').textContent = `${type === 'continuing' ? 'Continuing' : 'New'} patients selected (monthly volume, persistence, and Initial OOP distribution). Run a new batch to apply it; existing results keep their original volume split.`;
 });
 
