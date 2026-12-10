@@ -2,7 +2,7 @@ import './patient-qc-ui.js';
 import { getProduct } from './products.js';
 import { selectedProductId, onProductChange, beginRun } from './product-ui.js';
 import { patientVolumeType, onPatientVolumeChange } from './volume-ui.js';
-import { eligibleCohortIds, onEligibilityChange } from './eligibility-ui.js';
+import { eligibleCohortIds, onEligibilityChange, currentVoucherPolicy, minimumCopayInput, validateVoucherSettings } from './eligibility-ui.js';
 import { createCohortRun, addPatientToRun, revenueRunForPolicy, simulateRevenueComparison } from './batch.js';
 import { renderEligibilityComparison, renderRevenueTab } from './revenue-ui.js';
 import './tabs.js';
@@ -68,10 +68,8 @@ for (let month = 1; month <= 12; month++) {
 }
 
 document.querySelector('#generate').addEventListener('click', () => {
-  if (!settings.reportValidity()) return;
-  const policy = {
-    eligibleCohortIds: eligibleCohortIds(),
-  };
+  if (!settings.reportValidity() || !validateVoucherSettings()) return;
+  const policy = currentVoucherPolicy();
   const patient = generatePatient(++sequence, policy, Math.random, Math.random, Math.random, patientVolumeType(), productId());
   renderPatient(patient);
 });
@@ -107,7 +105,7 @@ function renderPatient(patient) {
   document.querySelector('#policy-summary').textContent = eligible
     ? `Eligible cohort · fills 1–2: EB, no per-fill maximum within annual balance · fills 3–12: up to ${money(getProduct(patient.productId).standardBuydownCents)} per fill.`
     : 'Ineligible cohort · no eVoucher.';
-  document.querySelector('#policy-summary').textContent += ` Annual support maximum: ${money(patient.annualSupportCapCents)}. Persistence table: ${patientTypeLabels[patient.patientType]}.`;
+  document.querySelector('#policy-summary').textContent += ` Minimum copay (PALA) ${money(policy.minimumCopayCents ?? 0)}. Annual support maximum ${money(patient.annualSupportCapCents)}. Persistence table ${patientTypeLabels[patient.patientType]}.`;
   currentPatient = patient;
   renderRevenue();
   document.querySelector('#fill-bar').style.width = `${patient.fillCount / patient.maxFillsInYear * 100}%`;
@@ -209,15 +207,16 @@ renderRevenue();
 renderEligibilityComparison(currentBatch, productId());
 document.querySelector('#run-batch').addEventListener('click', async () => {
   const countInput = document.querySelector('#patient-count');
-  if (!countInput.reportValidity()) return;
+  if (!countInput.reportValidity() || !validateVoucherSettings()) return;
   const patientCount = Number(countInput.value);
   const patientType = patientVolumeType();
+  const { minimumCopayCents } = currentVoucherPolicy();
   const selectedProduct = productId();
   const status = document.querySelector('#batch-status');
   const finishRun = beginRun();
   countInput.disabled = true;
   try {
-    const run = await simulateRevenueComparison({ patientCount, patientType, productId: selectedProduct,
+    const run = await simulateRevenueComparison({ patientCount, patientType, productId: selectedProduct, minimumCopayCents,
       onProgress: (completed, total) => { status.textContent = `Simulated ${completed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} patients…`; },
     });
     currentBatch = run;
@@ -230,6 +229,10 @@ document.querySelector('#run-batch').addEventListener('click', async () => {
   } finally {
     countInput.disabled = false; finishRun();
   }
+});
+
+minimumCopayInput.addEventListener('input', () => {
+  document.querySelector('#batch-status').textContent = 'Run the simulation to apply the minimum copay.';
 });
 
 onPatientVolumeChange(type => {

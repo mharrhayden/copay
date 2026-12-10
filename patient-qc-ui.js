@@ -4,18 +4,21 @@ import { simulatePatientBatch } from './batch.js';
 import { buildPatientQc, buildMostPopulatedCohortMatrix, getPatientQcBenchmark } from './patient-qc.js';
 import { DEFAULT_PRODUCT_ID, getProduct } from './products.js';
 import { patientVolumeType, onPatientVolumeChange } from './volume-ui.js';
-import { eligibleCohortIds, onEligibilityChange } from './eligibility-ui.js';
+import { currentVoucherPolicy, minimumCopayInput, onEligibilityChange, validateVoucherSettings } from './eligibility-ui.js';
 import { patientTypeLabels } from './patient-types.js';
 
 const get = id => document.querySelector(`#${id}`);
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const metrics = ['attempting', 'filling', 'scripts', 'scriptsPerPatient'];
 let displayedRun = null;
 function description(run) {
   const ids = run.policy.eligibleCohortIds;
-  return `${getProduct(run.productId).name} · ${patientTypeLabels[run.patientType]} · eligible starting cohorts ${ids.length ? `${ids[0]}–${ids.at(-1)}` : 'none'}`;
+  const minimum = run.policy.minimumCopayCents;
+  const pala = minimum === null ? 'enter a valid minimum copay' : `PALA ${money.format((minimum ?? 0) / 100)}`;
+  return `${getProduct(run.productId).name} · ${patientTypeLabels[run.patientType]} · eligible starting cohorts ${ids.length ? `${ids[0]}–${ids.at(-1)}` : 'none'} · ${pala}`;
 }
 function currentSettings() {
-  return { productId: get('product').value || DEFAULT_PRODUCT_ID, patientType: patientVolumeType(), policy: { eligibleCohortIds: eligibleCohortIds() } };
+  return { productId: get('product').value || DEFAULT_PRODUCT_ID, patientType: patientVolumeType(), policy: currentVoucherPolicy() };
 }
 function renderContext() {
   const settings = currentSettings();
@@ -112,6 +115,7 @@ function renderMonthMatrix(run) {
     : 'Reconciliation issue: matrix totals do not match the cohort summary.';
 }
 get('run-patient-qc').addEventListener('click', async () => {
+  if (!validateVoucherSettings()) return;
   const settings = currentSettings();
   const status = get('patient-qc-status');
   const finishRun = beginRun();
@@ -129,6 +133,7 @@ get('run-patient-qc').addEventListener('click', async () => {
 });
 onPatientVolumeChange(renderContext);
 onEligibilityChange(renderContext);
+minimumCopayInput.addEventListener('input', renderContext);
 const runSnapshots = new Map();
 let displayedProductId = selectedProductId();
 onProductChange(productId => {

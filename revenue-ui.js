@@ -12,6 +12,11 @@ const money = cents => new Intl.NumberFormat('en-US', {
 const exactMoney = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 const count = value => value.toLocaleString('en-US');
 
+function describeRun(run) {
+  const patients = run.patientType === 'both' ? 'Both patient types' : `${patientTypeLabels[run.patientType]} patients`;
+  return `${getProduct(run.productId).name} · ${patients} · ${count(run.patientCount)} simulated · PALA ${exactMoney(run.policy.minimumCopayCents ?? 0)}.`;
+}
+
 export function renderRevenueTab(run, wacCents, productId = run?.productId ?? 'product-x') {
   const brackets = getBrackets(productId);
   const heading = get('cohort-revenue-heading'); heading.replaceChildren();
@@ -54,7 +59,7 @@ export function renderRevenueTab(run, wacCents, productId = run?.productId ?? 'p
   get('overview-fills').textContent = financial ? count(financial.totals.fillCount) : '—';
   get('overview-net').textContent = financial ? exactMoney(financial.totals.netRevenueLessCogsTfCents) : '—';
   get('revenue-patient').textContent = run
-    ? `${getProduct(run.productId).name} · ${run.patientType === 'both' ? 'Both patient types' : `${patientTypeLabels[run.patientType]} patients`} · ${count(run.patientCount)} simulated, grouped by starting OOP cohort.`
+    ? describeRun(run)
     : 'Explore how patient costs, eVoucher support, and completed fills shape annual revenue.';
   get('batch-policy').textContent = run
     ? `Eligibility used for these results: ${run.policy.eligibleCohortIds.length === brackets.length ? 'all starting cohorts' : run.policy.eligibleCohortIds.length ? run.policy.eligibleCohortIds.join(', ') : 'no cohorts'}. WAC is fixed by product.`
@@ -128,18 +133,24 @@ function appendComparisonRow(body, label, values, { isMoney, baseline, scale, hi
 }
 
 export function renderEligibilityComparison(comparison, productId) {
+  const runSummary = get('net-sales-run');
+  runSummary.hidden = !comparison;
+  runSummary.textContent = comparison ? describeRun(comparison.withVoucher) : '';
+  get('net-sales-results').hidden = !comparison;
   const cutoffs = getEligibilityCutoffs(productId).map(cents => cutoffMoney.format(cents / 100));
   const scenarios = comparison ? buildRevenueScenarios(comparison) : null;
-  const upperBody = tableBody('upper-bound-table', 'KPI', cutoffs);
-  const lowerBody = tableBody('lower-bound-table', 'KPI', cutoffs);
-  const matrixBody = tableBody('eligibility-matrix', 'Lower bound / Upper bound', cutoffs);
+  const half = Math.ceil(cutoffs.length / 2);
+  const upperIndices = Array.from({ length: half }, (_, index) => cutoffs.length - 1 - index);
+  const lowerIndices = Array.from({ length: half }, (_, index) => index);
+  const upperBody = tableBody('upper-bound-table', '', upperIndices.map(index => cutoffs[index]));
+  const lowerBody = tableBody('lower-bound-table', '', lowerIndices.map(index => cutoffs[index]));
   const matrix = cutoffs.map((_, lower) => cutoffs.map((_, upper) => scenarios?.[lower][upper]?.[netSalesKey]));
   const matrixValues = matrix.flat().filter(value => value != null);
   const netBaseline = scenarios?.[0][0][netSalesKey];
   const matrixScale = comparisonScale(matrixValues, netBaseline);
   for (const [label, key, isMoney, higherIsBetter] of comparisonMetrics) {
-    const upper = cutoffs.map((_, index) => scenarios?.[0][index][key]);
-    const lower = cutoffs.map((_, index) => scenarios?.[index].at(-1)[key]);
+    const upper = upperIndices.map(index => scenarios?.[0][index][key]);
+    const lower = lowerIndices.map(index => scenarios?.[index].at(-1)[key]);
     const baseline = scenarios?.[0][0][key];
     const scale = key === netSalesKey ? matrixScale : comparisonScale([...upper, ...lower], baseline);
     const options = { isMoney, baseline, scale, higherIsBetter };
@@ -152,5 +163,8 @@ export function renderEligibilityComparison(comparison, productId) {
   }
   const best = Math.max(...matrixValues);
   const options = { isMoney: true, baseline: netBaseline, scale: matrixScale, best };
-  matrix.forEach((values, index) => appendComparisonRow(matrixBody, cutoffs[index], values, options));
+  for (const id of ['net-sales-matrix', 'eligibility-matrix']) {
+    const body = tableBody(id, 'Lower bound / Upper bound', cutoffs);
+    matrix.forEach((values, index) => appendComparisonRow(body, cutoffs[index], values, options));
+  }
 }

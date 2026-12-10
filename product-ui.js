@@ -15,6 +15,7 @@ export function beginRun() {
 function updateBusy() {
   input.disabled = isBusy();
   document.querySelector('#volume-type').disabled = isBusy();
+  document.querySelector('#minimum-copay').disabled = isBusy();
   busyListeners.forEach(listener => listener());
 }
 input.value = DEFAULT_PRODUCT_ID;

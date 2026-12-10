@@ -13,25 +13,42 @@
 </header>
 <section id="recovery-notice" class="recovery-notice" role="status" hidden>Patient simulation needs the OOP distribution table for the selected patient type.</section>
 <nav class="page-tabs" role="tablist" aria-label="Simulator views">
-<button id="revenue-tab" role="tab" aria-selected="true" aria-controls="revenue-panel">Revenue summary</button>
+<button id="net-sales-tab" role="tab" aria-selected="true" aria-controls="net-sales-panel">Net sales</button>
+<button id="revenue-tab" role="tab" aria-selected="false" aria-controls="revenue-panel" tabindex="-1">Revenue summary</button>
 <button id="simulation-tab" role="tab" aria-selected="false" aria-controls="simulation-panel" tabindex="-1">Patient simulation</button>
 <button id="patient-qc-tab" role="tab" aria-selected="false" aria-controls="patient-qc-panel" tabindex="-1">Patient QC</button>
 </nav>
-<section id="revenue-panel" class="tab-panel revenue-panel" role="tabpanel" aria-labelledby="revenue-tab">
-<p class="eyebrow">COHORT ECONOMICS</p>
-<h2>Revenue summary</h2>
-<p id="revenue-patient" class="panel-description">
-</p>
-<div class="setup-block"><p class="section-label">SIMULATION SETTINGS</p>
+<section id="net-sales-panel" class="tab-panel revenue-panel" role="tabpanel" aria-labelledby="net-sales-tab">
+<h2 id="net-sales-heading">Net sales by lower and upper eligibility bounds</h2>
+<p id="net-sales-run" class="panel-description" hidden></p>
+<div id="revenue-settings" class="setup-block">
 <div class="controls">
 <label>Patient type<select id="volume-type"><option value="new">New</option><option value="continuing">Continuing</option><option value="both">Both</option></select>
 </label>
 <label>Number of patients<input id="patient-count" type="number" min="1" max="300000" step="1" value="10000" required>
 </label>
-<div class="reference-field"><span>WAC per completed fill · fixed</span><strong id="revenue-wac">—</strong></div>
+<label>Minimum copay after eVoucher (PALA)
+<input id="minimum-copay" type="number" min="0" max="90071992547409" step="0.01" value="0" list="minimum-copay-options" aria-describedby="minimum-copay-help" required>
+</label>
+<datalist id="minimum-copay-options"><option value="0"></option><option value="10"></option><option value="20"></option><option value="30"></option><option value="50"></option></datalist>
 </div>
+<p id="minimum-copay-help" class="note">The voucher stops at this amount. Patients who already owe less keep their lower copay.</p>
 <div class="run-controls"><button id="run-batch" disabled>Run simulation <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <p id="batch-status" role="status">Run the simulation to compare eligibility ranges for the same patients.</p></div></div>
+<div id="net-sales-results" hidden>
+<div class="comparison-legend" aria-label="Comparison color scale">
+<span class="comparison-favorable">Above baseline</span>
+<span class="comparison-unfavorable">Below baseline</span>
+<span>Matching bounds show the no-voucher baseline. The highest result is outlined.</span>
+</div>
+<p class="note">Rows set the lower bound and columns set the upper bound. Patients qualify above the lower bound through the upper bound. Values are net sales less COGS and transaction fees.</p>
+<div class="table-wrap matrix-wrap" tabindex="0" aria-labelledby="net-sales-heading"><table id="net-sales-matrix" class="eligibility-table eligibility-matrix"></table></div>
+</div>
+</section>
+<section id="revenue-panel" class="tab-panel revenue-panel" role="tabpanel" aria-labelledby="revenue-tab" hidden>
+<h2>Revenue summary</h2>
+<p id="revenue-patient" class="panel-description"></p>
+<p class="note revenue-wac-note">WAC per completed fill <strong id="revenue-wac">—</strong></p>
 <div class="comparison-legend" aria-label="Comparison color scale">
 <span class="comparison-favorable">Favorable</span>
 <span class="comparison-unfavorable">Unfavorable</span>
@@ -40,16 +57,16 @@
 <details class="revenue-section" open>
 <summary id="eligibility-matrix-heading">Net sales by lower and upper eligibility bounds</summary>
 <p class="note">Each cell shows net sales less COGS and transaction fees. Rows set the lower bound and columns set the upper bound. Eligibility starts above the lower bound and includes the upper bound. Matching bounds show the no-voucher baseline. The highest result is outlined.</p>
-<div class="table-wrap" tabindex="0" aria-labelledby="eligibility-matrix-heading"><table id="eligibility-matrix" class="eligibility-table eligibility-matrix"></table></div>
+<div class="table-wrap matrix-wrap" tabindex="0" aria-labelledby="eligibility-matrix-heading"><table id="eligibility-matrix" class="eligibility-table eligibility-matrix"></table></div>
 </details>
 <details class="revenue-section">
-<summary id="upper-bound-heading">Upper bound</summary>
-<p class="note">Starting copays up to each cutoff qualify. The $0 column is the no-voucher baseline.</p>
+<summary id="upper-bound-heading">Limit eVoucher eligibility by maximum copay</summary>
+<p class="note">Each column sets the highest starting copay that qualifies. For example, $500 includes starting copays from $0.01 through $500.</p>
 <div class="table-wrap" tabindex="0" aria-labelledby="upper-bound-heading"><table id="upper-bound-table" class="eligibility-table"></table></div>
 </details>
 <details class="revenue-section">
-<summary id="lower-bound-heading">Lower bound</summary>
-<p class="note">Starting copays above each cutoff qualify, through the highest cost group.</p>
+<summary id="lower-bound-heading">Limit eVoucher eligibility by minimum copay</summary>
+<p class="note">Each column includes starting copays above that amount, through the highest cost group. For example, $100 means eligibility starts at $100.01.</p>
 <div class="table-wrap" tabindex="0" aria-labelledby="lower-bound-heading"><table id="lower-bound-table" class="eligibility-table"></table></div>
 </details>
 <details class="revenue-section">

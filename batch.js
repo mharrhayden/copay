@@ -11,7 +11,7 @@ export function createCohortRun(policy, patientType = 'new', productId = DEFAULT
     productId,
     patientType,
     startMonthStats: createStartMonthStats(patientType, productId, newShare),
-    policy: Object.freeze({ eligibleCohortIds: Object.freeze([...policy.eligibleCohortIds]) }),
+    policy: Object.freeze({ ...policy, eligibleCohortIds: Object.freeze([...policy.eligibleCohortIds]) }),
     cohorts: getBrackets(productId).map(bracket => ({ bracket, productId, patientCount: 0, patientsFilling: 0, fillCount: 0, voucherFillCount: 0, programSpendCents: 0,
       startMonthRows: Array.from({ length: 12 }, (_, index) => ({ startMonth: index + 1, attempting: 0, filling: 0, calendarFills: Array(12).fill(0) })),
       stopReasons: { initialAbandonment: 0, persistence: 0, copaySurprise: 0, yearEnd: 0 },
@@ -81,11 +81,12 @@ export async function simulatePatientBatch({ patientCount, policy, patientType =
   return run;
 }
 
-export async function simulateRevenueComparison({ patientCount, patientType = 'new', productId = DEFAULT_PRODUCT_ID, random = Math.random, onProgress = () => {}, yieldControl = yieldToBrowser }) {
+export async function simulateRevenueComparison({ patientCount, patientType = 'new', productId = DEFAULT_PRODUCT_ID, minimumCopayCents = 0, random = Math.random, onProgress = () => {}, yieldControl = yieldToBrowser }) {
   validatePatientCount(patientCount);
   const newCount = Math.round(patientCount * newPatientShare);
   const withoutVoucher = createCohortRun({ eligibleCohortIds: [] }, patientType, productId, newCount / patientCount);
-  const withVoucher = createCohortRun(getDefaultVoucherPolicy(productId), patientType, productId, newCount / patientCount);
+  const policy = { ...getDefaultVoucherPolicy(productId), minimumCopayCents };
+  const withVoucher = createCohortRun(policy, patientType, productId, newCount / patientCount);
   for (let index = 0; index < patientCount; index++) {
     const type = batchPatientType(patientType, index, newCount);
     const plan = createPatientPlan(random, random, random, type, productId);
@@ -109,7 +110,7 @@ export function revenueRunForPolicy({ withoutVoucher, withVoucher }, policy) {
   // Voucher eligibility is fixed by each patient's starting cohort.
   const cohorts = withoutVoucher.cohorts.map((cohort, index) =>
     eligible.has(cohort.bracket.id) ? withVoucher.cohorts[index] : cohort);
-  return { patientCount, productId, patientType, policy, cohorts };
+  return { patientCount, productId, patientType, policy: { ...withVoucher.policy, eligibleCohortIds: policy.eligibleCohortIds }, cohorts };
 }
 
 export function buildRevenueScenarios(comparison) {

@@ -41,8 +41,13 @@ export function bracketForOop(oopCents, productId = DEFAULT_PRODUCT_ID) {
 
 export function validateVoucherPolicy(policy, productId = DEFAULT_PRODUCT_ID) {
   const brackets = getBrackets(productId);
-  if (Object.keys(policy).some(key => key !== 'eligibleCohortIds')) throw new RangeError('Only cohort eligibility is configurable.');
+  if (Object.keys(policy).some(key => key !== 'eligibleCohortIds' && key !== 'minimumCopayCents')) throw new RangeError('Unknown voucher policy setting.');
   if (!Array.isArray(policy.eligibleCohortIds) || policy.eligibleCohortIds.some(id => !brackets.some(bracket => bracket.id === id))) throw new RangeError('Unknown eligible cohort.');
+  validateMinimumCopay(policy.minimumCopayCents ?? 0);
+}
+
+function validateMinimumCopay(cents) {
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError('Minimum copay must be nonnegative integer cents.');
 }
 
 // Convert cumulative retention to a conditional chance of continuing at this
@@ -54,16 +59,17 @@ export function continuationProbability(bracket, fill, patientType = 'new') {
   return previous === 0 ? 0 : curve[fill - 1] / previous;
 }
 
-// EB covers the first two fills in full. Product standard benefit is a per-fill cap,
-// subject to the remaining annual support balance and never more than the OOP.
-export function voucherBenefit(oopCents, fill, eligible = true, productId = DEFAULT_PRODUCT_ID, annualRemainingCents = getProduct(productId).annualBuydownCapCents) {
+// Both benefits apply only to the amount above the minimum copay.
+export function voucherBenefit(oopCents, fill, eligible = true, productId = DEFAULT_PRODUCT_ID, annualRemainingCents = getProduct(productId).annualBuydownCapCents, minimumCopayCents = 0) {
   if (!Number.isSafeInteger(oopCents) || oopCents < 0) throw new RangeError('OOP must be nonnegative integer cents.');
   if (!Number.isInteger(fill) || fill < 1 || fill > 12) throw new RangeError('Fill must be 1–12.');
+  validateMinimumCopay(minimumCopayCents);
   const product = getProduct(productId);
   if (![product.standardBuydownCents, product.annualBuydownCapCents, product.expandedBenefitFills].every(Number.isSafeInteger)) throw new Error(`${product.name} eVoucher benefit rules have not been supplied.`);
   if (!Number.isSafeInteger(annualRemainingCents) || annualRemainingCents < 0 || annualRemainingCents > product.annualBuydownCapCents) throw new RangeError('Invalid annual support balance.');
   const benefitType = eligible ? fill <= product.expandedBenefitFills ? 'EB' : 'Standard' : null;
-  const scheduledBuydownCents = eligible ? Math.min(oopCents, fill <= product.expandedBenefitFills ? oopCents : product.standardBuydownCents) : 0;
+  const amountAboveMinimum = Math.max(0, oopCents - minimumCopayCents);
+  const scheduledBuydownCents = eligible ? Math.min(amountAboveMinimum, benefitType === 'EB' ? amountAboveMinimum : product.standardBuydownCents) : 0;
   const buydownCents = Math.min(scheduledBuydownCents, annualRemainingCents);
   return Object.freeze({ benefitType, scheduledBuydownCents, annualCapLimited: buydownCents < scheduledBuydownCents, buydownCents, effectiveOopCents: oopCents - buydownCents });
 }
@@ -107,16 +113,19 @@ export function simulateYear(bracket, policy = null, random = Math.random, sched
   schedule ??= createSubfillSchedule(bracket, random, patientType, productId);
   const draw = () => { const value = random(); validateDraw(value); return value; };
   const eligible = policy.eligibleCohortIds.includes(bracket.id);
-  const behaviorBracket = bracketForOop(voucherBenefit(schedule[0].initialOopCents, 1, eligible, productId).effectiveOopCents, productId);
+  const minimumCopayCents = policy.minimumCopayCents ?? 0;
+  let annualRemainingCents = getProduct(productId).annualBuydownCapCents;
+  const firstBenefit = voucherBenefit(schedule[0].initialOopCents, 1, eligible, productId, annualRemainingCents, minimumCopayCents);
+  const behaviorBracket = bracketForOop(firstBenefit.effectiveOopCents, productId);
   const persistenceCurve = getPersistenceCurve(behaviorBracket, patientType);
   const fills = [];
-  let annualRemainingCents = getProduct(productId).annualBuydownCapCents;
   let stopped = false;
   const continuing = patientType === 'continuing';
   for (const planned of schedule) {
     const { month, initialOopCents } = planned;
     const voucherOffered = eligible && annualRemainingCents > 0;
-    const { benefitType, scheduledBuydownCents, annualCapLimited, buydownCents, effectiveOopCents } = voucherBenefit(initialOopCents, month, eligible, productId, annualRemainingCents);
+    const { benefitType, scheduledBuydownCents, annualCapLimited, buydownCents, effectiveOopCents } =
+      month === 1 ? firstBenefit : voucherBenefit(initialOopCents, month, eligible, productId, annualRemainingCents, minimumCopayCents);
     const oopBracket = bracketForOop(effectiveOopCents, productId);
     const appliesAbandonment = month === 1 && !continuing;
     const persistenceProbability = month === 1

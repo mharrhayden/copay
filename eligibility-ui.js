@@ -9,6 +9,16 @@ const listeners = [];
 const get = id => document.querySelector(`#${id}`);
 export function eligibleCohortIds() { return brackets.slice(lower, upper + 1).map(bracket => bracket.id); }
 export function onEligibilityChange(listener) { listeners.push(listener); }
+export const minimumCopayInput = get('minimum-copay');
+export function currentVoucherPolicy() {
+  const minimumCopayCents = minimumCopayInput.validity.valid ? Math.round(minimumCopayInput.valueAsNumber * 100) : null;
+  return { eligibleCohortIds: eligibleCohortIds(), minimumCopayCents };
+}
+export function validateVoucherSettings() {
+  if (minimumCopayInput.validity.valid) return true;
+  if (minimumCopayInput.closest('[role="tabpanel"]').hidden) get('net-sales-tab').click();
+  return minimumCopayInput.reportValidity();
+}
 function renderBounds() {
   const max = brackets.length - 1;
   for (const prefix of ['sim', 'rev']) {
